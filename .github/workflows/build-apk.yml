@@ -47,10 +47,9 @@ jobs:
           echo "Using logo: $LOGO"
           # Full icon (old phones)
           convert "$LOGO" -resize 1024x1024 -background none -gravity center -extent 1024x1024 assets/icon-only.png
-          # Adaptive icon: logo smaller so it is not cropped
-          convert "$LOGO" -resize 680x680 -background none -gravity center -extent 1024x1024 assets/icon-foreground.png
-          convert -size 1024x1024 xc:'#0a1530' assets/icon-background.png
           npx capacitor-assets generate --android
+          # Remove adaptive icon so the full logo shows exactly
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
 
       - name: Sync and build APK
         run: |

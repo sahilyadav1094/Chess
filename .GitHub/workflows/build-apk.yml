@@ -1,0 +1,77 @@
+name: Build Chess APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Create Capacitor project
+        run: |
+          mkdir cap
+          cd cap
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npm install -D @capacitor/assets@3
+          npx cap init "Chess Game" com.sahil.chessgame --web-dir=www
+          mkdir www
+          cp ../chess.html www/index.html
+          npx cap add android
+
+      - name: Prepare logo (app icon)
+        run: |
+          sudo apt-get update -y && sudo apt-get install -y imagemagick
+          cd cap
+          mkdir -p assets
+          if [ -f ../logo.png ]; then LOGO=../logo.png; else LOGO=$(ls ../*.png | head -n1); fi
+          echo "Using logo: $LOGO"
+          # Full icon (old phones)
+          convert "$LOGO" -resize 1024x1024 -background none -gravity center -extent 1024x1024 assets/icon-only.png
+          # Adaptive icon: logo smaller so it is not cropped
+          convert "$LOGO" -resize 680x680 -background none -gravity center -extent 1024x1024 assets/icon-foreground.png
+          convert -size 1024x1024 xc:'#0a1530' assets/icon-background.png
+          npx capacitor-assets generate --android
+
+      - name: Sync and build APK
+        run: |
+          cd cap
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Rename APK
+        run: cp cap/android/app/build/outputs/apk/debug/app-debug.apk ChessGame.apk
+
+      - name: Upload APK (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChessGame-APK
+          path: ChessGame.apk
+
+      - name: Publish APK in Releases (direct download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Chess Game build ${{ github.run_number }}
+          files: ChessGame.apk
